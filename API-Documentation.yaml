@@ -1,0 +1,1071 @@
+openapi: 3.0.3
+info:
+  title: LuxuryStay Hotel Management System API
+  description: |
+    REST API for the LuxuryStay Hospitality hotel management system.
+
+    List endpoints accept opt-in pagination via query parameters
+    (`page` / `limit` or `pageSize` / `paginate=true`). Without those the
+    legacy full-array response is returned unchanged.
+  version: 1.1.0
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: header
+      name: cookie
+      description: HTTP-only cookie `luxurystay_token` set on login
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+          enum: [admin, manager, receptionist, housekeeping, maintenance, guest]
+        guestId:
+          type: string
+        staffId:
+          type: string
+
+    Room:
+      type: object
+      properties:
+        _id:
+          type: string
+        roomNumber:
+          type: number
+        roomType:
+          type: string
+        roomPrice:
+          type: number
+        floor:
+          type: number
+        roomStatus:
+          type: string
+          enum: [available, occupied, reserved, cleaning, maintenance]
+        maxGuests:
+          type: number
+        images:
+          type: array
+          items:
+            type: object
+
+    Reservation:
+      type: object
+      properties:
+        _id:
+          type: string
+        confirmationCode:
+          type: string
+        guestId:
+          type: object
+        roomId:
+          type: object
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        numberOfGuests:
+          type: number
+        bookingStatus:
+          type: string
+          enum: [pending, confirmed, cancelled, checked-in, checked-out]
+
+    Invoice:
+      type: object
+      properties:
+        _id:
+          type: string
+        reservationId:
+          type: object
+        guestId:
+          type: object
+        roomCharges:
+          type: number
+        foodCharges:
+          type: number
+        laundryCharges:
+          type: number
+        otherCharges:
+          type: number
+        tax:
+          type: number
+        totalAmount:
+          type: number
+        paymentStatus:
+          type: string
+          enum: [pending, paid, failed, refunded]
+
+    Feedback:
+      type: object
+      properties:
+        _id:
+          type: string
+        guestId:
+          type: object
+        rating:
+          type: number
+          minimum: 1
+          maximum: 5
+        feedbackMessage:
+          type: string
+        category:
+          type: string
+        feedbackStatus:
+          type: string
+          enum: [new, reviewed, resolved]
+        reply:
+          type: string
+
+    Service:
+      type: object
+      properties:
+        _id:
+          type: string
+        guestId:
+          type: object
+        roomId:
+          type: object
+        serviceType:
+          type: string
+          enum: [room-service, wake-up-call, transportation, laundry, food, other]
+        serviceDescription:
+          type: string
+        serviceStatus:
+          type: string
+          enum: [requested, in-progress, completed, cancelled]
+
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new guest account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password, phone]
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                phone:
+                  type: string
+      responses:
+        '201':
+          description: Account created
+        '400':
+          description: Validation error
+        '409':
+          description: Email already exists
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful, sets cookie
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Account deactivated or email not verified
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out (clears cookie)
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logged out
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify email with 6-digit OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email:
+                  type: string
+                otp:
+                  type: string
+                  pattern: "^[0-9]{6}$"
+      responses:
+        '200':
+          description: Email verified
+        '400':
+          description: Invalid or expired code
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request password reset OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+      responses:
+        '200':
+          description: Reset code sent if account exists
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password with OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp, password]
+              properties:
+                email:
+                  type: string
+                otp:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password reset
+        '400':
+          description: Invalid or expired code
+
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Get current user profile
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User profile
+        '401':
+          description: Not authenticated
+
+  /users/profile:
+    put:
+      tags: [Users]
+      summary: Update profile or upload profile picture
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+                phone:
+                  type: string
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                profileImage:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Profile updated
+
+  /users/change-password:
+    put:
+      tags: [Users]
+      summary: Change password
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password changed
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List all users (admin only)
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of users
+
+  /users/staff-account:
+    post:
+      tags: [Users]
+      summary: Create staff account (admin only)
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password, phone, role]
+              properties:
+                username:
+                  type: string
+                email:
+                  type: string
+                password:
+                  type: string
+                phone:
+                  type: string
+                role:
+                  type: string
+                  enum: [admin, manager, receptionist, housekeeping, maintenance]
+      responses:
+        '201':
+          description: Staff account created
+
+  /room/viewRoom:
+    get:
+      tags: [Rooms]
+      summary: List all rooms
+      responses:
+        '200':
+          description: Array of rooms
+
+  /room/viewRoom/{id}:
+    get:
+      tags: [Rooms]
+      summary: Get room by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Room details
+
+  /room/addRoom:
+    post:
+      tags: [Rooms]
+      summary: Create a room
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Room'
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                roomNumber:
+                  type: number
+                roomType:
+                  type: string
+                roomPrice:
+                  type: number
+                floor:
+                  type: number
+                roomStatus:
+                  type: string
+                maxGuests:
+                  type: number
+                images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '200':
+          description: Created room
+
+  /room/updateRoom/{id}:
+    put:
+      tags: [Rooms]
+      summary: Update a room
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated room
+
+  /room/deleteRoom/{id}:
+    delete:
+      tags: [Rooms]
+      summary: Delete a room (admin/manager)
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Room deleted
+
+  /room/updateRoomStatus/{id}:
+    put:
+      tags: [Rooms]
+      summary: Update room status
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomStatus]
+              properties:
+                roomStatus:
+                  type: string
+                  enum: [available, occupied, reserved, cleaning, maintenance]
+      responses:
+        '200':
+          description: Status updated
+
+  /reservation/available:
+    get:
+      tags: [Reservations]
+      summary: Get available rooms for date range
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: checkInDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: checkOutDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: numberOfGuests
+          in: query
+          schema:
+            type: number
+      responses:
+        '200':
+          description: Available rooms
+
+  /reservation/addReservation:
+    post:
+      tags: [Reservations]
+      summary: Create a reservation
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roomId, checkInDate, checkOutDate, numberOfGuests]
+              properties:
+                roomId:
+                  type: string
+                checkInDate:
+                  type: string
+                  format: date
+                checkOutDate:
+                  type: string
+                  format: date
+                numberOfGuests:
+                  type: number
+                specialRequests:
+                  type: string
+      responses:
+        '201':
+          description: Reservation created with confirmation code
+        '409':
+          description: Room not available for dates
+
+  /reservation/viewReservation:
+    get:
+      tags: [Reservations]
+      summary: List all reservations
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Array of reservations
+
+  /reservation/cancelReservation/{id}:
+    put:
+      tags: [Reservations]
+      summary: Cancel a reservation
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Reservation cancelled
+
+  /checkInOut/checkIn:
+    post:
+      tags: [Check-in/out]
+      summary: Check in a guest
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reservationId]
+              properties:
+                reservationId:
+                  type: string
+                keyReference:
+                  type: string
+      responses:
+        '200':
+          description: Check-in complete
+        '400':
+          description: Invalid reservation
+
+  /checkInOut/checkOut/{id}:
+    put:
+      tags: [Check-in/out]
+      summary: Check out a guest
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Check-out complete, invoice generated
+
+  /invoice/addInvoice:
+    post:
+      tags: [Invoices]
+      summary: Create an invoice
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Invoice created
+
+  /invoice/updatePaymentStatus/{id}:
+    put:
+      tags: [Invoices]
+      summary: Update invoice payment status
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paymentStatus]
+              properties:
+                paymentStatus:
+                  type: string
+                  enum: [pending, paid, failed, refunded]
+      responses:
+        '200':
+          description: Payment status updated
+
+  /invoice/{id}/pdf:
+    get:
+      tags: [Invoices]
+      summary: Download invoice as PDF
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: PDF file
+
+  /service/addService:
+    post:
+      tags: [Services]
+      summary: Request a guest service
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [serviceType]
+              properties:
+                serviceType:
+                  type: string
+                  enum: [room-service, wake-up-call, transportation, laundry, food, other]
+                roomId:
+                  type: string
+                serviceDescription:
+                  type: string
+      responses:
+        '201':
+          description: Service request created
+
+  /feedback/addFeedback:
+    post:
+      tags: [Feedback]
+      summary: Submit guest feedback
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating, feedbackMessage]
+              properties:
+                rating:
+                  type: number
+                  minimum: 1
+                  maximum: 5
+                feedbackMessage:
+                  type: string
+                category:
+                  type: string
+      responses:
+        '201':
+          description: Feedback submitted
+
+  /report/occupancyReport:
+    get:
+      tags: [Reports]
+      summary: Get occupancy report
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Occupancy data
+
+  /report/revenueReport:
+    get:
+      tags: [Reports]
+      summary: Get revenue report
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Revenue data
+
+  /report/bookingReport:
+    get:
+      tags: [Reports]
+      summary: Get booking report
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Booking data
+
+  /report/feedbackReport:
+    get:
+      tags: [Reports]
+      summary: Get feedback report
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Feedback data
+
+  /report/forecast:
+    get:
+      tags: [Reports]
+      summary: Demand forecast and pricing optimization for the next N days
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: days
+          in: query
+          description: Forecast horizon in days (default 14, max 30)
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Forecast series, suggested per-night pricing, and recommendation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalRooms:
+                    type: integer
+                  baseRate:
+                    type: number
+                  horizon:
+                    type: array
+                  pricing:
+                    type: array
+                  recommendation:
+                    type: object
+                    properties:
+                      level:
+                        type: string
+                      title:
+                        type: string
+                      text:
+                        type: string
+        '401':
+          description: Not authenticated
+
+  /billing/invoices:
+    get:
+      tags: [Billing]
+      summary: List the signed-in guest's invoices
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The guest's own invoices
+        '401':
+          description: Not authenticated
+
+  /billing/invoices/{id}/email:
+    post:
+      tags: [Billing]
+      summary: Email an invoice PDF to the guest who owns it
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invoice emailed
+        '403':
+          description: The invoice belongs to a different guest
+        '503':
+          description: Email service not configured
+
+  /privacy/export:
+    get:
+      tags: [Privacy]
+      summary: Export all personal data held about the signed-in guest (right to access)
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Portable JSON document with the guest's personal data
+        '403':
+          description: Only guest accounts can request their personal data
+
+  /privacy/eradicate:
+    delete:
+      tags: [Privacy]
+      summary: Erase the signed-in guest's account and personal data (right to be forgotten)
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm:
+                  type: boolean
+                  description: Must be true to proceed
+      responses:
+        '200':
+          description: Account and personal data erased; business records kept with guestId nulled
+        '400':
+          description: Erasure not confirmed
+        '403':
+          description: Only guest accounts can be erased
+
+  /stripe/checkout:
+    post:
+      tags: [Payments]
+      summary: Create a Stripe Checkout session for all or part of an outstanding invoice balance
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoiceId]
+              properties:
+                invoiceId:
+                  type: string
+                guestId:
+                  type: string
+                  description: Required when staff pay on a guest's behalf
+                amount:
+                  type: number
+                  description: Partial amount; defaults to the full remaining balance
+      responses:
+        '201':
+          description: Checkout session URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+        '409':
+          description: No remaining balance or amount exceeds the balance
+        '503':
+          description: Stripe is not configured
+
+  /stripe/webhook:
+    post:
+      tags: [Payments]
+      summary: Stripe webhook receiver (checkout.session.completed / checkout.session.expired)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Webhook acknowledged
+        '400':
+          description: Signature verification failed
+        '503':
+          description: Webhook secret not configured
+
+  /health/detailed:
+    get:
+      tags: [System]
+      summary: Admin diagnostics - database state, collection counts, and process stats
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Detailed diagnostics
+        '401':
+          description: Not authenticated
+
+  /settings/viewSettings:
+    get:
+      tags: [Settings]
+      summary: Get system settings
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Settings object
+
+  /settings/updateSettings:
+    put:
+      tags: [Settings]
+      summary: Update system settings
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hotelName:
+                  type: string
+                taxPercentage:
+                  type: number
+                checkInTime:
+                  type: string
+                checkOutTime:
+                  type: string
+                cancellationPolicy:
+                  type: string
+      responses:
+        '200':
+          description: Settings updated
+
+  /settings/updateTax:
+    put:
+      tags: [Settings]
+      summary: Update tax rate
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [taxPercentage]
+              properties:
+                taxPercentage:
+                  type: number
+      responses:
+        '200':
+          description: Tax updated
+
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      responses:
+        '200':
+          description: System healthy
+        '503':
+          description: Database disconnected
