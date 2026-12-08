@@ -47,7 +47,7 @@ import { metricsMiddleware, getMetrics, getMetricsContentType, incrementActiveCo
 import { startBackupScheduler, stopBackupScheduler } from "./Scripts/backup.mjs";
 
 
-
+let app;
 const numCPUs = os.cpus().length;
 const enableClustering = process.env.ENABLE_CLUSTERING === "true" && !process.env.NODE_ENV?.includes("test");
 
@@ -61,7 +61,7 @@ if (enableClustering && cluster.isPrimary) {
         cluster.fork();
     });
 } else {
-    const app = express();
+    app = express();
     const server = createServer(app);
     const port = Number(process.env.PORT || 3000);
     const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",").map((origin) => origin.trim()).filter(Boolean);
