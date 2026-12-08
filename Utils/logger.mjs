@@ -2,9 +2,13 @@ import winston from "winston";
 import path from "path";
 import fs from "fs";
 
-const logDir = path.resolve("logs");
-if (!fs.existsSync(logDir)) {
+const isVercel = Boolean(process.env.VERCEL);
+
+if (!isVercel) {
+  const logDir = path.join(process.cwd(), 'logs');
+  if (!fs.existsSync(logDir)) {
     fs.mkdirSync(logDir, { recursive: true });
+  }
 }
 
 const isProduction = process.env.NODE_ENV === "production";
