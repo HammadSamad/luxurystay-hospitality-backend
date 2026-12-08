@@ -4,13 +4,13 @@ import fs from "fs";
 
 const isVercel = Boolean(process.env.VERCEL);
 
-if (!isVercel) {
-  const logDir = path.join(process.cwd(), 'logs');
-  if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
-  }
-}
+const logDir = process.env.VERCEL
+  ? path.join('/tmp', 'logs')
+  : path.join(process.cwd(), 'logs');
 
+if (!fs.existsSync(logDir)) {
+  fs.mkdirSync(logDir, { recursive: true });
+}
 const isProduction = process.env.NODE_ENV === "production";
 
 const logger = winston.createLogger({
