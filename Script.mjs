@@ -62,6 +62,8 @@ if (enableClustering && cluster.isPrimary) {
     });
 } else {
     app = express();
+    // Trust the immediate reverse proxy (Vercel).
+    app.set("trust proxy", 1);
     const server = createServer(app);
     const port = Number(process.env.PORT || 3000);
     const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",").map((origin) => origin.trim()).filter(Boolean);
