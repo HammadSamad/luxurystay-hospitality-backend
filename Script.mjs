@@ -171,7 +171,15 @@ if (enableClustering && cluster.isPrimary) {
     app.use(express.json({ limit: "100kb" }));
     app.use(metricsMiddleware);
     app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
-    app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 2000, standardHeaders: "draft-8", legacyHeaders: false }));
+    app.use(rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 2000,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    validate: {
+        forwardedHeader: false
+    }
+}));
     const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many login attempts. Try again later." } });
     app.use("/api/auth", authLimiter);
     // OTP endpoints are the juiciest brute-force surface: a tight limit keeps
