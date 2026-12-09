@@ -180,18 +180,24 @@ if (enableClustering && cluster.isPrimary) {
         forwardedHeader: false
     }
 }));
-    const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many login attempts. Try again later." } });
+    const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false,validate: {
+        forwardedHeader: false
+}, message: { message: "Too many login attempts. Try again later." } });
     app.use("/api/auth", authLimiter);
     // OTP endpoints are the juiciest brute-force surface: a tight limit keeps
     // verification/forgot-password loops from spraying codes.
-    const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many verification attempts. Try again later." } });
+    const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false,validate: {
+        forwardedHeader: false
+    }, message: { message: "Too many verification attempts. Try again later." } });
     app.use("/api/auth/verify-email", otpLimiter);
     app.use("/api/auth/resend-verification", otpLimiter);
     app.use("/api/auth/forgot-password", otpLimiter);
     app.use("/api/auth/reset-password", otpLimiter);
     // Public contact form: a generous-per-human limit stops spamming while never
     // blocking a real message (users are used to typing a reply by hand).
-    const contactLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, message: { message: "Too many messages sent — please try again later." } });
+    const contactLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false,validate: {
+        forwardedHeader: false
+    }, message: { message: "Too many messages sent — please try again later." } });
     app.use("/api/contact/submit", contactLimiter);
     app.use((req, res, next) => {
         res.on("finish", () => {
