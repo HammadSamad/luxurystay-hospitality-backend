@@ -9,7 +9,8 @@ import { issueCsrfToken, invalidateUser } from "../Middleware/auth.mjs";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const PHONE_RE = /^(?=(?:\D*\d){11,15}\D*$)[\d\s().+/-]*$/;
-const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 24 * 60 * 60 * 1000 });
+const isProd = process.env.NODE_ENV === "production";
+const cookieOptions = () => ({ httpOnly: true, secure: isProd, sameSite: isProd ? "none" : "lax", path: "/", maxAge: 24 * 60 * 60 * 1000 });
 const otpHash = (otp) => crypto.createHash("sha256").update(String(otp)).digest("hex");
 const createOtp = () => String(crypto.randomInt(100000, 1000000));
 const sendOtp = async ({ email, username, otp, purpose }) => sendMail({
