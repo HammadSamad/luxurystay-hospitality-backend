@@ -296,7 +296,7 @@ if (enableClustering && cluster.isPrimary) {
             server.listen(port, () => logger.info(`LuxuryStay server running on port ${port}`, { pid: process.pid }));
 
             // Start automated backup scheduler (optional, controlled by env)
-            if (process.env.ENABLE_BACKUP_SCHEDULER === "true") {
+            if (!process.env.VERCEL && process.env.ENABLE_BACKUP_SCHEDULER === "true") {
                 const intervalMs = Number(process.env.BACKUP_INTERVAL_MS) || 24 * 60 * 60 * 1000;
                 const backupInterval = startBackupScheduler({
                     intervalMs,
