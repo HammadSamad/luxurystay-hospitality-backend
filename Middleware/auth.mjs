@@ -22,6 +22,7 @@ const extractToken = (req) => {
         || undefined;
 };
 
+const isProd = process.env.NODE_ENV === "production";
 const csrfCookieOptions = () => ({
   httpOnly: false,
   secure: isProd,
