@@ -48,6 +48,7 @@ import { startBackupScheduler, stopBackupScheduler } from "./Scripts/backup.mjs"
 
 
 let app;
+let server;
 const numCPUs = os.cpus().length;
 const enableClustering = process.env.ENABLE_CLUSTERING === "true" && !process.env.NODE_ENV?.includes("test");
 
@@ -64,13 +65,14 @@ if (enableClustering && cluster.isPrimary) {
     app = express();
     // Trust the immediate reverse proxy (Vercel).
     app.set("trust proxy", 1);
-    const server = createServer(app);
+    server = createServer(app);
     const port = Number(process.env.PORT || 3000);
     const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:5173").split(",").map((origin) => origin.trim()).filter(Boolean);
     if (!process.env.JWT_SECRET_KEY || process.env.JWT_SECRET_KEY.length < 32 || /replace_|change_this/i.test(process.env.JWT_SECRET_KEY)) {
         throw new Error("JWT_SECRET_KEY must be set to a value of at least 32 characters.");
     }
-    const io = new Server(server, { cors: { origin: allowedOrigins, credentials: true, methods: ["GET", "POST"] } });
+    const io = new Server(server, { cors: { origin: allowedOrigins, credentials: true, methods: ["GET", "POST"] },
+    transports: ["websocket"], });
 
     // Initialize Redis adapter for horizontal scaling (Socket.io sticky sessions)
     if (enableClustering && isRedisReady()) {
@@ -293,7 +295,11 @@ if (enableClustering && cluster.isPrimary) {
             } catch (error) {
                 logger.warn("Unable to sync indexes", { error: error.message });
             }
-            server.listen(port, () => logger.info(`LuxuryStay server running on port ${port}`, { pid: process.pid }));
+
+            // Only bind to a port when running locally or on a traditional VPS
+            if (!process.env.VERCEL) {
+                server.listen(port, () => logger.info(`LuxuryStay server running on port ${port}`, { pid: process.pid }));
+            }
 
             // Start automated backup scheduler (optional, controlled by env)
             if (process.env.ENABLE_BACKUP_SCHEDULER === "true") {
@@ -304,7 +310,6 @@ if (enableClustering && cluster.isPrimary) {
                 });
                 logger.info("Automated backup scheduler started", { intervalMs });
 
-                // Graceful shutdown
                 const shutdown = () => {
                     stopBackupScheduler(backupInterval);
                     logger.info("Backup scheduler stopped");
@@ -315,9 +320,9 @@ if (enableClustering && cluster.isPrimary) {
         })
         .catch((error) => {
             logger.error("Unable to start server", { error: error.message });
-            process.exit(1);
+            if (!process.env.VERCEL) process.exit(1);
         });
-
 }
 
-export default app;
+// Vercel uses this exported http.Server for both Express routes and WebSockets
+export default server;
