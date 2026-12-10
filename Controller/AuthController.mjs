@@ -79,9 +79,9 @@ export const login = async (req, res, next) => {
         if (user.role === "guest" && !user.isEmailVerified) return res.status(403).json({ code: "EMAIL_NOT_VERIFIED", message: "Please verify your email before signing in." });
 
         const token = jwt.sign({ id: user._id.toString(), username: user.username, email: user.email, role: user.role, guestId: user.guestId, staffId: user.staffId, tokenVersion: user.tokenVersion }, process.env.JWT_SECRET_KEY, { expiresIn: process.env.JWT_EXPIRES_IN || "24h" });
-        res.cookie("luxurystay_token", token, cookieOptions());
-        issueCsrfToken(res);
-        return res.json({ message: "User logged in successfully.", user: { id: user._id, username: user.username, email: user.email, role: user.role, guestId: user.guestId, staffId: user.staffId } });
+                res.cookie("luxurystay_token", token, cookieOptions());
+        const csrfToken = issueCsrfToken(res);
+        return res.json({ message: "User logged in successfully.", csrfToken, user: { id: user._id, username: user.username, email: user.email, role: user.role, guestId: user.guestId, staffId: user.staffId } });
     } catch (error) { return next(error); }
 };
 
