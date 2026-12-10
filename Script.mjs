@@ -44,7 +44,7 @@ import logger, { logRequest, logError } from "./Utils/logger.mjs";
 import { initRedis, isRedisReady, getRedisPub, getRedisSub } from "./Utils/redis.mjs";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { metricsMiddleware, getMetrics, getMetricsContentType, incrementActiveConnections, decrementActiveConnections } from "./Utils/metrics.mjs";
-import { startBackupScheduler, stopBackupScheduler } from "./Scripts/backup.mjs";
+// import { startBackupScheduler, stopBackupScheduler } from "./Scripts/backup.mjs";
 
 
 let app;
@@ -284,7 +284,7 @@ if (enableClustering && cluster.isPrimary) {
     app.use(errorHandler);
 
     // Connect to database BEFORE starting server (runs in each worker when clustering)
-    connectDatabase()
+        connectDatabase()
         .then(async () => {
             try {
                 await Room.syncIndexes();
@@ -293,31 +293,14 @@ if (enableClustering && cluster.isPrimary) {
             } catch (error) {
                 logger.warn("Unable to sync indexes", { error: error.message });
             }
-            server.listen(port, () => logger.info(`LuxuryStay server running on port ${port}`, { pid: process.pid }));
-
-            // Start automated backup scheduler (optional, controlled by env)
-            if (!process.env.VERCEL && process.env.ENABLE_BACKUP_SCHEDULER === "true") {
-                const intervalMs = Number(process.env.BACKUP_INTERVAL_MS) || 24 * 60 * 60 * 1000;
-                const backupInterval = startBackupScheduler({
-                    intervalMs,
-                    runImmediately: process.env.BACKUP_RUN_IMMEDIATELY !== "false",
-                });
-                logger.info("Automated backup scheduler started", { intervalMs });
-
-                // Graceful shutdown
-                const shutdown = () => {
-                    stopBackupScheduler(backupInterval);
-                    logger.info("Backup scheduler stopped");
-                };
-                process.on("SIGTERM", shutdown);
-                process.on("SIGINT", shutdown);
+            if (!process.env.VERCEL) {
+                server.listen(port, () => logger.info(`LuxuryStay server running on port ${port}`, { pid: process.pid }));
             }
         })
         .catch((error) => {
             logger.error("Unable to start server", { error: error.message });
-            process.exit(1);
+            if (!process.env.VERCEL) process.exit(1);
         });
-
 }
 
 export default app;
