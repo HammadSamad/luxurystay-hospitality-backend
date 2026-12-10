@@ -23,11 +23,11 @@ const extractToken = (req) => {
 };
 
 const csrfCookieOptions = () => ({
-    httpOnly: false, // Must be readable by JavaScript for double-submit pattern
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 24 * 60 * 60 * 1000
+  httpOnly: false,
+  secure: isProd,
+  sameSite: isProd ? "none" : "lax",
+  path: "/",
+  maxAge: 24 * 60 * 60 * 1000,
 });
 
 /* Generate a new CSRF token and set it as a cookie */
